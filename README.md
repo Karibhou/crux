@@ -287,7 +287,8 @@ long-running refresh loops. `Authorizer` says yes or no before an agent
 opens a PR, pushes, opens an issue, merges, or asks for review.
 
 You get one from `agent.AsRuntime(agent.NewManager(...))`. See
-[`docs/MODULE.md`](docs/MODULE.md) for a full example.
+[`docs/MODULE.md`](docs/MODULE.md) for a full example. The [session layer research](docs/session-layer-research.md) records the tmux
+requirements, measured overhead and candidate alternatives.
 
 ### 2. The wire API
 
