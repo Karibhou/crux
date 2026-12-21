@@ -1,6 +1,7 @@
 # libghostty-vt pilot: session layer alternative to tmux
 
-Refs #202.
+Refs #202. The A/B that has to confirm these numbers on real harnesses:
+[tmux-vs-libghostty-ab.md](tmux-vs-libghostty-ab.md).
 
 ## Why
 
