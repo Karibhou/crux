@@ -385,10 +385,13 @@ checkout, run it contained, hold it at a human gate, read the command log
 and turn signals, run schema-checked steps — and get saved records of
 what happened. The finish line the RFC set for them, a first end-to-end
 driver, is a tracked commitment: the Nous v2 session backend
-([#289](https://github.com/hivecommons/crux/issues/289)), sequenced after
-the release decision ([#256](https://github.com/hivecommons/crux/issues/256)).
-The [integration guide](docs/work-services-integration-guide.md) it wires up
-from is already in this repository. The work-card contracts companion spec
+([#289](https://github.com/hivecommons/crux/issues/289)). Its crux-side
+prerequisites are met: the release decision
+([#256](https://github.com/hivecommons/crux/issues/256)) is settled and
+v0.6.0 is the tagged release to build it against, and the
+[integration guide](docs/work-services-integration-guide.md) it wires up
+from is in this repository. What remains is the driver itself, which is
+built outside crux. The work-card contracts companion spec
 stays parked behind that first product-to-product handoff, as the RFC
 already says.
 
