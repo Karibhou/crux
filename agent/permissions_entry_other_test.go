@@ -64,7 +64,7 @@ func TestPinUnopenableEntry_PinsDirWithoutReadBit(t *testing.T) {
 	if err := os.Mkdir(entry, 0o700); err != nil {
 		t.Fatalf("mkdir entry: %v", err)
 	}
-	if err := os.Chmod(entry, 0o3000); err != nil {
+	if err := os.Chmod(entry, os.ModeSetgid|os.ModeSticky); err != nil {
 		t.Fatalf("chmod entry: %v", err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(entry, 0o700) })
@@ -87,11 +87,14 @@ func TestPinUnopenableEntry_PinsDirWithoutReadBit(t *testing.T) {
 	if mode&os.ModeSetgid == 0 || mode&os.ModeSticky == 0 {
 		t.Fatalf("mode = %v, want the setgid and sticky bits kept", mode)
 	}
-	if err := chmod(0o770 | os.ModeSetgid | os.ModeSticky); err != nil {
-		t.Fatalf("chmod through pinned parent: %v", err)
-	}
+	// chown before chmod, the order fixEntry uses: darwin clears the setgid
+	// bit on any chown by a non-root caller, directories included, so a
+	// chmod followed by a chown would lose the bit this test checks.
 	if err := chown(os.Getuid(), os.Getgid()); err != nil {
 		t.Fatalf("chown through pinned parent: %v", err)
+	}
+	if err := chmod(0o770 | os.ModeSetgid | os.ModeSticky); err != nil {
+		t.Fatalf("chmod through pinned parent: %v", err)
 	}
 	info, err := os.Stat(entry)
 	if err != nil {
