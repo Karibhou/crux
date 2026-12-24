@@ -27,6 +27,10 @@ in a row have the same attributes.
 | `crux.serve.logs.follow.gaps` | Counter | `cause` |
 | `crux.serve.events.subscribers.dropped` | Counter | (none) |
 | `crux.agent.kick.outcomes` | Counter | `agent.role`, `outcome` |
+| `crux.agent.kick_queue.depth` | Gauge | `agent.role` |
+| `crux.agent.kick_queue.oldest_wait` | Gauge | `agent.role` |
+| `crux.agent.kick_queue.wait_time` | Histogram | `agent.role` |
+| `crux.agent.kick_queue.outcomes` | Counter | `agent.role`, `outcome` |
 | `crux.agent.kick.duration` | Histogram | `agent.role`, `outcome` |
 | `crux.runs.outcomes` | Counter | `outcome` |
 | `crux.runs.duration` | Histogram | `outcome` |
@@ -63,6 +67,27 @@ Attribute domains:
   `3xx`, `4xx`, or `5xx`; callback uses `2xx`, `4xx`, or `5xx`.
 - Serve rejection `reason` is `project_forbidden`, `no_token_configured`, or
   `missing_or_invalid_token`.
+- Queued-kick instruments cover kicks that wait in an agent's FIFO because
+  the agent is busy or the sandbox concurrency cap is reached. They reuse
+  the kick `agent.role` domain, but their `outcome` is a different, disjoint
+  enum: `delivered` (the prompt reached the agent), `completed` (its turn
+  ended), `queue_full` (EnqueueKick refused: the FIFO is at capacity, so the
+  kick was never queued), `wait_timeout` (the agent never became idle),
+  `turn_timeout` (the delivered turn never ended), or `deliver_error`
+  (delivery itself failed). Do not group or join these with the synchronous
+  kick counter's `outcome` (`ok`, `error`, `cancelled`): the two enums share
+  no values, so a join on `outcome` silently yields empty or unlabeled
+  series. `delivered` and `completed` are stages of one kick, not
+  alternatives — a kick that is delivered and whose turn then ends counts
+  both — and a turn that ends during a failing delivery can leave the same
+  kick in `completed` and `deliver_error`; how the turn itself went is
+  measured by the run and kick signals, not here. `wait_time` is enqueue to
+  delivery, recorded only on successful delivery. The `depth` and
+  `oldest_wait` gauges are observed only for a queue holding waiting kicks:
+  an empty or drained queue reports no series, not zero. Each terminal
+  queued-kick failure (`wait_timeout`, `turn_timeout`, `deliver_error`) also
+  logs a Warn line naming the agent and the kick ID to the server's stderr,
+  so terminal loss stays visible without an OTLP endpoint.
 - Kick `agent.role` is a configured agent name, or `unknown` for an unknown
   name. `outcome` is `ok`, `error`, or `cancelled`. `cancelled` means a kick
   dropped by an agent restart or by an operator pause or stop while delivery
@@ -203,6 +228,14 @@ ratios, not SLOs or alert thresholds.
 
 For slow serve, kick, callback, substrate, lane, checkout or inference operations, inspect the matching
 `duration` histogram by its attributes and follow the same investigation link.
+For kicks that waited in a queue, inspect `crux.agent.kick_queue.wait_time` by
+`agent.role` the same way. A rising `wait_timeout`, `turn_timeout` or
+`deliver_error` rate in `crux.agent.kick_queue.outcomes`, or a sustained
+non-zero `crux.agent.kick_queue.depth` with a rising `oldest_wait`, means
+kicks arrive faster than the agent finishes turns: read it alongside the
+kick error ratio above, not as part of it — the queued `outcome` enum is
+disjoint, `queue_full` counts rejections at capacity, and `delivered` and
+`completed` are stages of one kick, not alternatives.
 Inference retries and timeouts are event counts, not necessarily failed
 requests: several retries can belong to one request, and an idle timeout can
 occur after streaming starts. Inspect their rates by backend and status or
