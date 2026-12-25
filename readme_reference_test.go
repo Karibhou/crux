@@ -23,17 +23,18 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/hivecommons/crux"
-	"github.com/hivecommons/crux/agent"
-	"github.com/hivecommons/crux/cli"
 	"github.com/hivecommons/crux/config"
 )
 
@@ -105,13 +106,13 @@ func TestReadmeListsEveryCLIBackend(t *testing.T) {
 	}
 }
 
-// TestReadmeDocumentsEveryCommand is #177's item 2: a verb dispatched in
+// TestReadmeDocumentsEveryCommand is #177's item 2: a verb routed in
 // cli/cli.go that the README's Commands table has no row for (#167 found
-// eight such verbs at once). The verb set is the dispatch switch's case
-// literals plus the three subcommand constants declared outside it, so a
-// verb added anywhere fails here until the table grows its row. help and
-// its -h/--help forms are usage, not commands; the README covers them in
-// prose under the table.
+// eight such verbs at once). The verb set is derived from the routing code
+// itself, both the dispatch switch and the verbs Env.Run routes ahead of
+// it, so a verb added to either fails here until the table grows its row.
+// help and its -h/--help forms are usage, not commands; the README covers
+// them in prose under the table.
 func TestReadmeDocumentsEveryCommand(t *testing.T) {
 	body := readme(t)
 	// `crux <verb>` in backticks, anywhere in the README: the Commands
@@ -121,10 +122,8 @@ func TestReadmeDocumentsEveryCommand(t *testing.T) {
 		documented[m[1]] = true
 	}
 	usageForms := map[string]bool{"help": true, "-h": true, "--help": true}
-	verbs := append(dispatchVerbs(t),
-		agent.AgyTurnSubcommand, agent.ClaudeTurnSubcommand, cli.JobBridgeCommand)
 	var missing []string
-	for _, v := range verbs {
+	for _, v := range routedVerbs(t) {
 		if usageForms[v] || documented[v] {
 			continue
 		}
@@ -132,47 +131,111 @@ func TestReadmeDocumentsEveryCommand(t *testing.T) {
 	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
-		t.Errorf("verbs dispatched in cli/cli.go with no `crux <verb>` mention in README.md (Commands table): %s",
-			strings.Join(missing, ", "))
+		// Run and dispatch may both name a verb; report it once.
+		t.Errorf("verbs routed in cli/cli.go with no `crux <verb>` mention in README.md (Commands table): %s",
+			strings.Join(slices.Compact(missing), ", "))
 	}
 }
 
-// dispatchVerbs reads the string literals of the case clauses in
-// (*Env).dispatch in cli/cli.go, so the test tracks the real switch rather
-// than a copy of it (the same approach as cli/verbs_test.go, which keeps
-// RuntimeVerbs honest).
-func dispatchVerbs(t *testing.T) []string {
+// routedVerbs reads the verbs cli/cli.go routes: those (*Env).Run peels off
+// before the dispatch switch by testing rest[0] (#365), and those
+// (*Env).dispatch switches on by name. Reading the real routing rather than
+// a copy of it is the same approach as cli/verbs_test.go, which keeps
+// RuntimeVerbs honest.
+func routedVerbs(t *testing.T) []string {
 	t.Helper()
 	f := parseGoFile(t, "cli/cli.go")
+	// The expression each routing function compares the verb through.
+	verbExpr := map[string]string{"Run": "rest[0]", "dispatch": "name"}
 	var verbs []string
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name != "dispatch" || fn.Body == nil {
+		if !ok || fn.Recv == nil || fn.Body == nil || verbExpr[fn.Name.Name] == "" {
 			continue
 		}
+		operand := verbExpr[fn.Name.Name]
+		delete(verbExpr, fn.Name.Name)
+		isVerb := func(e ast.Expr) bool { return e != nil && types.ExprString(e) == operand }
+		found := 0
+		add := func(e ast.Expr) {
+			verbs = append(verbs, stringConstant(t, e))
+			found++
+		}
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			cc, ok := n.(*ast.CaseClause)
-			if !ok {
-				return true
-			}
-			for _, e := range cc.List {
-				lit, ok := e.(*ast.BasicLit)
-				if !ok || lit.Kind != token.STRING {
-					continue
+			switch n := n.(type) {
+			case *ast.BinaryExpr:
+				if n.Op == token.EQL && isVerb(n.X) {
+					add(n.Y)
 				}
-				v, err := strconv.Unquote(lit.Value)
-				if err != nil {
-					t.Fatal(err)
+			case *ast.SwitchStmt:
+				if !isVerb(n.Tag) {
+					break
 				}
-				verbs = append(verbs, v)
+				for _, stmt := range n.Body.List {
+					for _, e := range stmt.(*ast.CaseClause).List {
+						add(e)
+					}
+				}
 			}
-			return false
+			return true
 		})
+		if found == 0 {
+			t.Fatalf("found no verbs compared with %s in (*Env).%s", operand, fn.Name.Name)
+		}
 	}
-	if len(verbs) == 0 {
-		t.Fatal("found no case clauses in (*Env).dispatch")
+	if len(verbExpr) > 0 {
+		t.Fatalf("routing functions not found in cli/cli.go: %v", verbExpr)
 	}
 	return verbs
+}
+
+// stringConstant resolves an expression in cli/cli.go to its string: a
+// literal, a constant of package cli, or a constant of another package at
+// the module root (agent.AgyTurnSubcommand). Anything else is fatal, so a
+// verb spelled in a way this cannot read is never silently skipped.
+func stringConstant(t *testing.T, e ast.Expr) string {
+	t.Helper()
+	dir, name := "cli", ""
+	switch e := e.(type) {
+	case *ast.BasicLit:
+		v, err := strconv.Unquote(e.Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	case *ast.Ident:
+		name = e.Name
+	case *ast.SelectorExpr:
+		dir, name = types.ExprString(e.X), e.Sel.Name
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		for _, decl := range parseGoFile(t, path).Decls {
+			gen, ok := decl.(*ast.GenDecl)
+			if !ok || gen.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range gen.Specs {
+				vs := spec.(*ast.ValueSpec)
+				for i, id := range vs.Names {
+					if id.Name != name || i >= len(vs.Values) {
+						continue
+					}
+					if lit, ok := vs.Values[i].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						return stringConstant(t, lit)
+					}
+				}
+			}
+		}
+	}
+	t.Fatalf("cannot resolve verb %s in cli/cli.go to a string constant", types.ExprString(e))
+	return ""
 }
 
 // TestReadmeDocumentsEveryServeFlag is the #270 comparison: a flag
