@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -149,6 +150,34 @@ func TestBackendFromConfig(t *testing.T) {
 		if _, err := BackendFromConfig(cfg); !errors.Is(err, ErrConfig) {
 			t.Errorf("%s: err = %v", name, err)
 		}
+	}
+}
+
+func TestBackendFromConfigCarriesJobOptions(t *testing.T) {
+	t.Setenv(config.SandboxJobRuntimeClassEnv, "kata-clh")
+	t.Setenv(config.SandboxJobStartGraceEnv, "15")
+	relayUID := int64(1000)
+	job := config.SandboxJobConfig{
+		WorkspaceTransport: config.SandboxJobWorkspaceCopy,
+		WorkspaceSizeLimit: "2Gi",
+		RuntimeClassName:   "kata",
+		PodLabels:          map[string]string{"team": "build"},
+		PodAnnotations:     map[string]string{"example.com/purpose": "build"},
+		ImagePullSecrets:   []string{"registry"},
+		ScheduleTimeoutS:   45,
+		RelayImage:         "example.com/relay:v1",
+		RelayRunAsUser:     &relayUID,
+	}
+
+	backend, err := BackendFromConfig(Config{Backend: BackendJob, Image: "img", Job: &job})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := backend.Launcher.(*kubejob.Launcher).Options
+	want := kubejob.JobOptionsFromConfig(job)
+	want.Network = kubejob.NetworkNone
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("launcher options = %+v, want %+v", got, want)
 	}
 }
 

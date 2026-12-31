@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/hivecommons/crux/config"
 	"github.com/hivecommons/crux/kubejob"
 	"github.com/hivecommons/crux/sandbox"
 )
@@ -69,7 +68,7 @@ func BackendFromConfig(cfg Config) (*Backend, error) {
 		if cfg.Job == nil {
 			return nil, fmt.Errorf("%w: backend %q needs a job block", ErrConfig, BackendJob)
 		}
-		opts := jobOptions(*cfg.Job)
+		opts := kubejob.JobOptionsFromConfig(*cfg.Job)
 		// The default is the contained run's, not the launcher's: a Config
 		// that skipped Defaults still isolates.
 		opts.Network = cfg.JobNetwork
@@ -101,29 +100,4 @@ func podmanTeardown(bin string) func(context.Context, string) error {
 		}
 		return nil
 	}
-}
-
-// jobOptions mirrors the agent sandbox's config-to-launcher mapping
-// (agent.JobOptionsFromConfig) without importing the agent manager.
-func jobOptions(job config.SandboxJobConfig) kubejob.Options {
-	opts := kubejob.Options{
-		WorkspaceClaim:      job.WorkspaceClaim,
-		WorkspaceClaimMount: job.WorkspaceClaimMount,
-		Namespace:           job.Namespace,
-		NodeSelector:        job.NodeSelector,
-		Affinity:            job.Affinity,
-		ServiceAccount:      job.ServiceAccount,
-		SchedulerName:       job.SchedulerName,
-		EnvFromSecrets:      job.EnvFromSecrets,
-		TTLSeconds:          job.TTLSeconds,
-		AdmissionWarnOnly:   !job.RequiresAdmissionPolicy(),
-		Resources:           kubejob.Resources{Limits: job.Resources.Limits, Requests: job.Resources.Requests},
-	}
-	for _, t := range job.Tolerations {
-		opts.Tolerations = append(opts.Tolerations, kubejob.Toleration{Key: t.Key, Operator: t.Operator, Value: t.Value, Effect: t.Effect})
-	}
-	for _, v := range job.Volumes {
-		opts.ExtraVolumes = append(opts.ExtraVolumes, kubejob.VolumeMount{Name: v.Name, Claim: v.Claim, MountPath: v.MountPath, ReadOnly: v.ReadOnly})
-	}
-	return opts
 }

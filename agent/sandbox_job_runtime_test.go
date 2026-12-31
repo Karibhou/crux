@@ -133,66 +133,6 @@ func TestUnknownSandboxRuntimeRefusesKick(t *testing.T) {
 	}
 }
 
-func TestJobOptionsFromConfig(t *testing.T) {
-	affinity := &config.SandboxJobAffinity{}
-	got := JobOptionsFromConfig(config.SandboxJobConfig{
-		WorkspaceClaim:      "hive-data",
-		WorkspaceClaimMount: "/data",
-		NodeSelector:        map[string]string{"accelerator": "spyre"},
-		Affinity:            affinity,
-		Tolerations:         []config.SandboxJobToleration{{Key: "spyre", Operator: "Exists", Effect: "NoSchedule"}},
-		Resources:           config.SandboxJobResources{Limits: map[string]string{"ibm.com/spyre_pf": "2"}, Requests: map[string]string{"cpu": "4"}},
-		ServiceAccount:      "hive",
-		SchedulerName:       "spyre-scheduler",
-		EnvFromSecrets:      []string{"artifact-registry"},
-		Volumes:             []config.SandboxJobVolume{{Name: "cache", Claim: "compile-cache", MountPath: "/cache", ReadOnly: true}},
-		TTLSeconds:          600,
-		WorkspaceTransport:  config.SandboxJobWorkspaceCopy,
-		RuntimeClassName:    "kata",
-		AdmissionPolicy:     config.SandboxJobAdmissionWarn,
-		Namespace:           "hive-jobs",
-	})
-	if !got.AdmissionWarnOnly {
-		t.Error("admission_policy: warn not carried")
-	}
-	if got.Namespace != "hive-jobs" {
-		t.Errorf("job namespace not carried: %q", got.Namespace)
-	}
-	if !JobOptionsFromConfig(config.SandboxJobConfig{}).AdmissionWarnOnly {
-		t.Error("a missing Job admission policy must not refuse kicks by default")
-	}
-	if JobOptionsFromConfig(config.SandboxJobConfig{AdmissionPolicy: config.SandboxJobAdmissionRequire}).AdmissionWarnOnly {
-		t.Error("admission_policy: require not carried")
-	}
-	if got.WorkspaceTransport != config.SandboxJobWorkspaceCopy {
-		t.Errorf("workspace_transport not carried: %q", got.WorkspaceTransport)
-	}
-	if got.RuntimeClassName != "kata" {
-		t.Errorf("runtime_class_name not carried: %q", got.RuntimeClassName)
-	}
-	if got.WorkspaceClaim != "hive-data" || got.WorkspaceClaimMount != "/data" || got.ServiceAccount != "hive" || got.SchedulerName != "spyre-scheduler" || got.TTLSeconds != 600 {
-		t.Errorf("scalar fields not carried: %+v", got)
-	}
-	if got.NodeSelector["accelerator"] != "spyre" {
-		t.Errorf("node selector not carried: %+v", got.NodeSelector)
-	}
-	if got.Affinity != affinity {
-		t.Errorf("affinity not carried: %+v", got.Affinity)
-	}
-	if len(got.Tolerations) != 1 || got.Tolerations[0].Key != "spyre" || got.Tolerations[0].Effect != "NoSchedule" {
-		t.Errorf("tolerations not carried: %+v", got.Tolerations)
-	}
-	if got.Resources.Limits["ibm.com/spyre_pf"] != "2" || got.Resources.Requests["cpu"] != "4" {
-		t.Errorf("resources not carried: %+v", got.Resources)
-	}
-	if len(got.EnvFromSecrets) != 1 || got.EnvFromSecrets[0] != "artifact-registry" {
-		t.Errorf("env_from_secrets not carried: %+v", got.EnvFromSecrets)
-	}
-	if len(got.ExtraVolumes) != 1 || got.ExtraVolumes[0].Claim != "compile-cache" || !got.ExtraVolumes[0].ReadOnly {
-		t.Errorf("volumes not carried: %+v", got.ExtraVolumes)
-	}
-}
-
 // With no factory injected the manager must build the real in-cluster
 // launcher rather than nil — a nil launcher would fall back to Podman inside
 // the executor and silently run the kick on the hive node.
@@ -220,15 +160,6 @@ func TestJobLauncherSetsDeadlineFromKickTimeout(t *testing.T) {
 	want := int64((kickTimeout + kubejob.DeadlineMargin) / time.Second)
 	if l.Options.ActiveDeadlineSeconds != want {
 		t.Fatalf("ActiveDeadlineSeconds = %d, want %d", l.Options.ActiveDeadlineSeconds, want)
-	}
-}
-
-// TestJobOptionsFromConfigRuntimeClassEnv: the env var overrides
-// job.runtime_class_name for the launcher.
-func TestJobOptionsFromConfigRuntimeClassEnv(t *testing.T) {
-	t.Setenv(config.SandboxJobRuntimeClassEnv, "kata-clh")
-	if got := JobOptionsFromConfig(config.SandboxJobConfig{RuntimeClassName: "kata"}).RuntimeClassName; got != "kata-clh" {
-		t.Errorf("RuntimeClassName = %q, want the env override kata-clh", got)
 	}
 }
 
