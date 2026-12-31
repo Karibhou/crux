@@ -24,8 +24,9 @@ type Backend struct {
 	Name         string
 	Launcher     sandbox.Launcher
 	Capabilities Capabilities
-	// Teardown, when set, is run after a cancel or timeout with the launch
-	// name. The podman launcher's client process dies with the context but
+	// Teardown, when set, is run with the launch name after a cancel or
+	// timeout. Podman also uses it to reclaim runs at startup.
+	// The podman launcher's client process dies with the context but
 	// the container it started does not, so podman removes it here; the
 	// Job launcher deletes its Job itself (propagationPolicy Background)
 	// and leaves Teardown nil.

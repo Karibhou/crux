@@ -185,6 +185,9 @@ func (s *Service) Configured() bool { return s.Backend != nil }
 // running and any command (S4) its log still records as in flight. Call it
 // once at serve start, before accepting requests.
 func (s *Service) Reconcile() ([]runstate.Record, error) {
+	if err := s.reclaimPodmanRuns(); err != nil {
+		return nil, err
+	}
 	recs, err := s.Store.Reconcile(ReconcileReason)
 	// A run the previous process left in flight ended unobserved; its done
 	// signal says so, so a follower never waits on it forever.
@@ -625,6 +628,7 @@ func (s *Service) execute(ctx context.Context, id string, p plan, a *active) {
 	name := launchNamePrefix + id
 	spec := sandbox.LaunchSpec{
 		Image:        s.Config.Image,
+		Timeout:      p.timeout,
 		Name:         name,
 		Workspace:    workspace,
 		Command:      p.command,

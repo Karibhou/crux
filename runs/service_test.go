@@ -140,10 +140,10 @@ func TestCompletedRunCarriesOutputAndSanitizedEnv(t *testing.T) {
 	}))
 	run := f.start(api.ContainedRunRequest{
 		WorkspacePath: f.workspace(), Command: []string{"echo", "hello"},
-		EnvAllowlist: []string{"KEEP", "MISSING"},
+		EnvAllowlist: []string{"KEEP", "MISSING"}, TimeoutMs: 1250,
 	})
 	spec := f.spec()
-	if spec.Image != "img:1" || spec.Name != "crux-run-"+run.ID || spec.Workspace != f.workspace() || spec.NetworkMode != "none" {
+	if spec.Image != "img:1" || spec.Name != "crux-run-"+run.ID || spec.Workspace != f.workspace() || spec.NetworkMode != "none" || spec.Timeout != 1250*time.Millisecond {
 		t.Fatalf("spec = %+v", spec)
 	}
 	if spec.Env["KEEP"] != "yes" || len(spec.Env) != 1 {

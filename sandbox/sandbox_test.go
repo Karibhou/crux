@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPodmanArgsUseCredentialFreeNetworklessDefaults(t *testing.T) {
@@ -175,5 +176,33 @@ func TestRelayPreflightChecksContainment(t *testing.T) {
 		if !strings.Contains(relayPreflightScript, want) {
 			t.Fatalf("preflight missing %q", want)
 		}
+	}
+}
+
+func TestPodmanArgsContainerTimeout(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		timeout time.Duration
+		want    string
+	}{
+		{name: "unset"},
+		{name: "subsecond", timeout: time.Millisecond, want: "--timeout=1"},
+		{name: "fractional", timeout: 1250 * time.Millisecond, want: "--timeout=2"},
+		{name: "whole", timeout: 2 * time.Second, want: "--timeout=2"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			args, err := PodmanArgs(LaunchSpec{Image: "img", Workspace: "/w", Timeout: tt.timeout})
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--timeout=") })
+			if tt.want == "" {
+				if i != -1 {
+					t.Fatalf("unexpected timeout in %v", args)
+				}
+			} else if i < 0 || args[i] != tt.want {
+				t.Fatalf("args = %v, want %s", args, tt.want)
+			}
+		})
 	}
 }

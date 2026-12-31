@@ -32,6 +32,9 @@ var credentialEnvNames = map[string]struct{}{
 }
 
 type LaunchSpec struct {
+	// Timeout bounds Podman container runtime independently of the caller.
+	// Zero leaves the container deadline unset.
+	Timeout        time.Duration
 	Image          string
 	Name           string
 	Workspace      string
@@ -220,6 +223,15 @@ func PodmanArgs(spec LaunchSpec) ([]string, error) {
 		workdir = mount
 	}
 	args := []string{"run", "--rm"}
+	if spec.Timeout > 0 {
+		// Podman accepts whole seconds. Round up so its backstop does
+		// not preempt the caller's more precise deadline.
+		seconds := spec.Timeout / time.Second
+		if spec.Timeout%time.Second != 0 {
+			seconds++
+		}
+		args = append(args, "--timeout="+strconv.FormatInt(int64(seconds), 10))
+	}
 	if spec.Name != "" {
 		args = append(args, "--name", spec.Name)
 	}

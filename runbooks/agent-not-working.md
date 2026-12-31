@@ -388,3 +388,27 @@ attributed to the fleet breaker is released only by releasing the breaker.
 
 If users were affected, write the postmortem with
 `runbooks/postmortem-template.md`.
+
+## Contained runs left behind by a serve crash
+
+On startup with the Podman backend, Crux removes containers for recorded
+in-flight Podman experiment runs before marking their exits `unfinished`.
+If removal fails, startup reports the run ID and retries on the next start.
+Podman also enforces a container runtime limit independently of `crux serve`
+for new experiment runs.
+
+To check for leftovers, including runs launched before this behavior was
+available, use the same OS user and Podman connection as the affected
+serve process:
+
+```sh
+podman ps -a --filter name=crux-run-
+```
+
+Match the container to its run ID and confirm that the serve process that
+launched it is gone and the container is orphaned. Remove that exact
+container before reusing or deleting its mounted workspace:
+
+```sh
+podman rm --force --ignore "crux-run-<run-id>"
+```
