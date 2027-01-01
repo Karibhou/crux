@@ -63,8 +63,9 @@ Recorded v6 back-ports:
    function the scored suites leave below 75% — untested error branches
    hiding inside a passing package's residue, crux#587 — needs an entry in
    `.github/function-coverage-baseline.txt` naming its measured figure and
-   a tracking issue; fix the residue rather than baselining it whenever you
-   can), the test-skip
+   a tracking issue and must meet that recorded score; raise the entry
+   when coverage improves below the floor and remove it when coverage
+   reaches the floor), the test-skip
    accounting in `.github/scripts/check-test-skips.sh` (a test that skips
    in a lane needs a justified entry in
    `.github/test-skip-baseline.txt`, or in

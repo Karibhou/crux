@@ -3,11 +3,12 @@
 #
 # One entry per function the scored suites leave below its floor, as
 #   <import-path>/<file>.go:<funcName> <measured figure>% # <why, and the issue tracking it>
-# keyed by file and function name, so an entry survives code moving within
-# its file. A below-floor function without an entry fails the function-
-# coverage step in the coverage job; an entry whose function has climbed
-# above its floor is reported as a cleanup hint. Fix the residue rather than
-# baselining it whenever you can, and keep the entries sorted by key.
+# Keys survive code moving within a file. Each committed figure is a
+# minimum: a lower score fails the gate. If coverage improves but remains
+# below the floor, raise the entry to the measured score. Once a function
+# reaches its floor, remove its entry. Functions without an entry must
+# meet their floor. Work through the lowest scores first in small slices
+# tracked by crux#595 and keep the entries sorted by key.
 #
 # The figures are the gate's own (the Linux union of the rest and agent
 # lanes' profiles). Two classes live here:
@@ -19,15 +20,8 @@
 #     coverage lines the per-package gate parses) — give them own-suite
 #     tests and drop the entry
 #
-# Most entries below (every key from `agent/` outward) are the gate's FIRST
-# scored run, recorded verbatim from its paste-ready output when #594 landed
-# the gate: 384 keys across 44 packages, every one inside a package at its
-# per-package floor. They are the ratchet's starting point, not endorsements
-# — a function that drops below its floor without an entry fails the
-# coverage job from now on, and an entry whose function climbs above its
-# floor is reported as a cleanup hint. crux#595 tracks closing them and
-# dropping the entries; fix the residue rather than baselining it whenever
-# you can.
+# The first scored run when #594 landed seeded 384 keys across 44 packages.
+# crux#595 tracks the remaining residue and the incremental improvements.
 
 github.com/hivecommons/crux/agent/advisor_hook.go:codexHookTrustExchange 73.8% # untested branches inside a function whose package passes its per-package floor; recorded verbatim from the gate's first scored run (crux#594) — close with error-path tests and drop the entry (crux#595)
 github.com/hivecommons/crux/agent/advisor_hook.go:hiveClientVersion 66.7% # untested branches inside a function whose package passes its per-package floor; recorded verbatim from the gate's first scored run (crux#594) — close with error-path tests and drop the entry (crux#595)
@@ -97,8 +91,7 @@ github.com/hivecommons/crux/agent/manager_modes.go:SetRepoAutoMergeEnabledResolv
 github.com/hivecommons/crux/agent/manager_modes.go:writeAgentCapsFile 66.7% # untested branches inside a function whose package passes its per-package floor; recorded verbatim from the gate's first scored run (crux#594) — close with error-path tests and drop the entry (crux#595)
 github.com/hivecommons/crux/agent/manager_options.go:saveUIDMap 66.7% # untested branches inside a function whose package passes its per-package floor; recorded verbatim from the gate's first scored run (crux#594) — close with error-path tests and drop the entry (crux#595)
 github.com/hivecommons/crux/agent/manager_pane_signals.go:SanitizePaneText 0.0% # not called by its own package's suite (cross-package helper or entry-point glue, which the union profile cannot distinguish); recorded verbatim from the gate's first scored run (crux#594) — give it own-suite tests and drop the entry (crux#595)
-github.com/hivecommons/crux/agent/manager_poll.go:pollTmuxOutputForAgent 56.8% # untested branches inside a function whose package passes its per-package floor; recorded verbatim from the gate's first scored run (crux#594) — close with error-path tests and drop the entry (crux#595)
-github.com/hivecommons/crux/agent/manager_poll.go:watchForTrustPromptForAgent 74.2% # untested branches inside a function whose package passes its per-package floor; recorded verbatim from the gate's first scored run (crux#594) — close with error-path tests and drop the entry (crux#595)
+github.com/hivecommons/crux/agent/manager_poll.go:pollTmuxOutputForAgent 57.4% # untested branches inside a function whose package passes its per-package floor; recorded verbatim from the gate's first scored run (crux#594) — close with error-path tests and drop the entry (crux#595)
 github.com/hivecommons/crux/agent/manager_restart.go:RestartMissingSessionWithReason 72.1% # untested branches inside a function whose package passes its per-package floor; recorded verbatim from the gate's first scored run (crux#594) — close with error-path tests and drop the entry (crux#595)
 github.com/hivecommons/crux/agent/manager_restart.go:isTmuxDuplicateSessionError 66.7% # untested branches inside a function whose package passes its per-package floor; recorded verbatim from the gate's first scored run (crux#594) — close with error-path tests and drop the entry (crux#595)
 github.com/hivecommons/crux/agent/manager_sandbox.go:SandboxAuditForTest 0.0% # not called by its own package's suite (cross-package helper or entry-point glue, which the union profile cannot distinguish); recorded verbatim from the gate's first scored run (crux#594) — give it own-suite tests and drop the entry (crux#595)

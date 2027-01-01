@@ -16,11 +16,9 @@
 # same package reaches counts as reached — and scored with
 # `go tool cover -func` over that union. A function the scored suites leave
 # below its floor fails the gate unless .github/function-coverage-baseline.txt
-# carries an accepted entry for it naming its measured figure and a tracking
-# issue, in the style of PKG_THRESHOLD's floor comments and the test-skip
-# baseline (#248). An entry whose function has climbed above its floor, or
-# that matches no scored function, is reported as a cleanup hint, never as a
-# failure. Fix the residue rather than baselining it whenever you can.
+# carries a measured baseline for it and the issue tracking the residue.
+# A baselined function must still meet its recorded score. Once it reaches
+# its floor, or if its key disappears, the gate reports a cleanup hint.
 #
 # What the union cannot see, by design (crux#587):
 #   - Without -coverpkg a test binary instruments only the package under
@@ -240,8 +238,9 @@ while read -r bkey bfig brest; do
 done < "$BASELINE_FILE"
 
 # --- Score. ------------------------------------------------------------------
-declare -A MATCHED=() FLOOR_CACHE=()
+declare -A MATCHED=() KEEP_BASELINE=() CLEANUP=() FLOOR_CACHE=()
 FAILED=""
+REGRESSED=""
 PASTE=""
 BASELINED=""
 HINTS=""
@@ -262,24 +261,33 @@ while IFS=$'\t' read -r key tenths tot; do
     FLOOR_CACHE[$dir]=${PKG_FUNC_THRESHOLD[$(floor_key "$dir")]:-$THRESHOLD}
   fi
   floor=${FLOOR_CACHE[$dir]}
+  base=${BASE_FIG[$key]:-}
+  if [ -n "$base" ]; then
+    MATCHED[$key]=1
+    whole=${base%.*}
+    fraction=${base#*.}
+    if [ "$tenths" -lt "$((10#$whole * 10 + 10#$fraction))" ]; then
+      pct="$(printf '%d.%d' $((tenths / 10)) $((tenths % 10)))"
+      KEEP_BASELINE[$key]=1
+      REGRESSED="${REGRESSED}${key}: ${pct}% (baselined at ${base}%)\n"
+      continue
+    fi
+  fi
   if [ "$tenths" -lt $((floor * 10)) ]; then
     pct="$(printf '%d.%d' $((tenths / 10)) $((tenths % 10)))"
-    if [ -n "${BASE_FIG[$key]:-}" ]; then
+    if [ -n "$base" ]; then
+      KEEP_BASELINE[$key]=1
       baselined=$((baselined + 1))
-      MATCHED[$key]=1
-      BASELINED="${BASELINED}${key}: ${pct}% (floor ${floor}%, baselined at ${BASE_FIG[$key]}%)\n"
+      BASELINED="${BASELINED}${key}: ${pct}% (floor ${floor}%, baselined at ${base}%)\n"
     else
       FAILED="${FAILED}${key}: ${pct}% (floor ${floor}%)\n"
       PASTE="${PASTE}${key} ${pct}% # TODO: why this residue is acceptable; tracking issue\n"
     fi
   else
     passed=$((passed + 1))
-    if [ -n "${BASE_FIG[$key]:-}" ]; then
-      MATCHED[$key]=1
-      if [ "$tenths" -gt $((floor * 10)) ]; then
-        pct="$(printf '%d.%d' $((tenths / 10)) $((tenths % 10)))"
-        HINTS="${HINTS}${key}: ${pct}% (floor ${floor}%) — above its floor, baseline entry no longer needed\n"
-      fi
+    if [ -n "$base" ]; then
+      pct="$(printf '%d.%d' $((tenths / 10)) $((tenths % 10)))"
+      CLEANUP[$key]="${key}: ${pct}% (floor ${floor}%) — meets its floor, baseline entry no longer needed"
     fi
   fi
 done < func-scored.txt
@@ -295,7 +303,14 @@ fi
 # anything down.
 if [ "${#BASE_FIG[@]}" -gt 0 ]; then
   while read -r bkey; do
-    [ -n "${MATCHED[$bkey]:-}" ] && continue
+    if [ -n "${MATCHED[$bkey]:-}" ]; then
+      # An entry can cover several same-named functions. Keep it if any
+      # instance still relies on it.
+      if [ -z "${KEEP_BASELINE[$bkey]:-}" ] && [ -n "${CLEANUP[$bkey]:-}" ]; then
+        HINTS="${HINTS}${CLEANUP[$bkey]}\n"
+      fi
+      continue
+    fi
     HINTS="${HINTS}${bkey} (baselined at ${BASE_FIG[$bkey]}%): no scored function matches — renamed, removed, or not compiled on this platform\n"
   done < <(printf '%s\n' "${!BASE_FIG[@]}" | LC_ALL=C sort)
 fi
@@ -317,6 +332,15 @@ fi
   fi
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
+if [ -n "$REGRESSED" ]; then
+  {
+    echo "### Functions below their baseline"
+    echo ""
+    echo -e "$REGRESSED"
+    echo "Restore coverage to at least the recorded baseline."
+  } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+fi
+
 if [ -n "$FAILED" ]; then
   {
     echo "### Functions below their floor"
@@ -331,4 +355,8 @@ if [ -n "$FAILED" ]; then
   echo -e "$PASTE"
   exit 1
 fi
-echo "All scored functions meet their coverage floor" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+if [ -n "$REGRESSED" ]; then
+  echo "FUNCTION COVERAGE GATE FAILED"
+  exit 1
+fi
+echo "All scored functions meet their coverage floor or baseline" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"

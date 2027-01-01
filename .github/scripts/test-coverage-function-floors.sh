@@ -186,7 +186,7 @@ assert_contains "$OUT" "example.com/fixture/a.go:JustBelow: 74.9% (floor 75%, ba
 assert_not_contains "$OUT" "FUNCTION COVERAGE GATE FAILED" "no failure banner on a green union"
 assert_not_contains "$OUT" "example.com/fixture/a.go:AtFloor" "a function exactly at its floor neither fails nor needs an entry"
 assert_not_contains "$OUT" "example.com/fixture/a.go:Empty" "a statement-less function is skipped, not scored at its printed 0.0%"
-assert_contains "$OUT" "example.com/fixture/a.go:Guard: 100.0% (floor 75%) — above its floor, baseline entry no longer needed" "an entry whose function climbed is a cleanup hint"
+assert_contains "$OUT" "example.com/fixture/a.go:Guard: 100.0% (floor 75%) — meets its floor, baseline entry no longer needed" "an entry whose function climbed is a cleanup hint"
 assert_contains "$OUT" "example.com/fixture/a.go:Gone (baselined at 50.0%): no scored function matches" "an entry matching nothing is a cleanup hint"
 leftover=""
 for entry in "$FIX"/* "$FIX"/.[!.]*; do
@@ -208,6 +208,24 @@ echo "case: the union counts a block either lane reached"
 run_gate union-rest-only -- "$FIX/rest.profile"
 assert_fail "$RC" "the rest profile alone leaves OnlyViaUnion below the floor"
 assert_contains "$OUT" "example.com/fixture/a.go:OnlyViaUnion: 50.0% (floor 75%)" "names the function the union was carrying"
+
+echo "case: baselined scores are enforced to one decimal place"
+write_baseline \
+  'example.com/fixture/a.go:JustBelow 75.0% # fixture regression by one tenth' \
+  'example.com/fixture/a.go:Uncovered 0.0% # unchanged below-floor function'
+run_gate regression -- "$FIX/rest.profile" "$FIX/agent.profile"
+assert_exit 1 "$RC" "a score below the baseline fails"
+assert_contains "$OUT" "example.com/fixture/a.go:JustBelow: 74.9% (baselined at 75.0%)" "names the regression and its baseline"
+assert_not_contains "$OUT" "# TODO:" "a regression does not propose lowering the baseline"
+
+echo "case: gains pass and reaching the floor makes an entry removable"
+write_baseline \
+  'example.com/fixture/a.go:AtFloor 74.0% # safely removable at the floor' \
+  'example.com/fixture/a.go:JustBelow 74.8% # improved, still below the floor' \
+  'example.com/fixture/a.go:Uncovered 0.0% # unchanged below-floor function'
+run_gate gains -- "$FIX/rest.profile" "$FIX/agent.profile"
+assert_exit 0 "$RC" "an improved below-floor score passes"
+assert_contains "$OUT" "example.com/fixture/a.go:AtFloor: 75.0% (floor 75%) — meets its floor" "reaching the floor emits a cleanup hint"
 
 echo "case: below-floor functions without baseline entries fail"
 write_baseline \
