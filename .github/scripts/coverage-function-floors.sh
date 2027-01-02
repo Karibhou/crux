@@ -9,14 +9,13 @@
 # #587 found the same shape in checkout. This gate scores the same test runs
 # one level lower: per function.
 #
-# Inputs are the -coverprofile artifacts of the two Linux test lanes (the
-# rest lane's and the agent lane's; ci.yml writes them next to the logs the
-# per-package gate reads, in the same artifacts). They are merged into a
-# union — the max per-block count, so a block that either lane's run of the
-# same package reaches counts as reached — and scored with
-# `go tool cover -func` over that union. A function the scored suites leave
-# below its floor fails the gate unless .github/function-coverage-baseline.txt
-# carries a measured baseline for it and the issue tracking the residue.
+# Inputs are the -coverprofile artifacts of the rest, agent and libghostty
+# Linux lanes. ci.yml uploads them alongside the per-package coverage logs.
+# They are merged into a union using the max per-block count, so a block
+# that any lane reaches counts as reached. The gate scores the union with
+# `go tool cover -func`. A function below its floor fails the gate unless
+# .github/function-coverage-baseline.txt carries a measured baseline and
+# names the issue tracking the residue.
 # A baselined function must still meet its recorded score. Once it reaches
 # its floor, or if its key disappears, the gate reports a cleanup hint.
 #
