@@ -330,6 +330,65 @@ func TestLibghosttyPaneClearHistory(t *testing.T) {
 	}
 }
 
+// The screen filter's hook asks the live terminal what rewriteCSI's table
+// test injects: where the cursor is and which screen is showing. A whole-screen
+// erase on the main screen moves the text into the scrollback; an erase below
+// a cursor that is not home, or one on the alternate screen, saves nothing.
+func TestLibghosttyPaneEraseKeepsHistory(t *testing.T) {
+	b, _ := NewLibghostty()
+	for _, tc := range []struct {
+		name, out string
+		saved     bool // "old" ends up in the scrollback
+	}{
+		{"erase-all", `old\r\n\033[2Jnew`, true},
+		{"erase-below-from-home", `old\r\n\033[H\033[Jnew`, true},
+		{"erase-below-from-row-2", `old\r\n\033[Jnew`, false},
+		{"erase-below-from-column-2", `old\033[1;2H\033[Jnew`, false},
+		{"erase-all-on-alt", `\033[?1049hold\r\n\033[2Jnew`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := asPane(t, spawnIdle(t, b, SpawnOptions{ID: "pane-" + tc.name, Cols: 20, Rows: 6,
+				Argv: []string{"sh", "-c", "printf '" + tc.out + "'; exec sleep 60"}}))
+			abWaitFor(t, s, "new")
+			st, err := s.State()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !tc.saved {
+				if st.History != 0 {
+					t.Errorf("history = %d rows, want the erase to save none", st.History)
+				}
+				return
+			}
+			if st.History == 0 {
+				t.Fatal("the erased screen never reached the scrollback")
+			}
+			history, err := s.CaptureRange(CaptureOptions{Start: -st.History, End: -1})
+			if err != nil || !strings.Contains(history, "old") {
+				t.Errorf("scrollback = %q, %v; want the erased text", history, err)
+			}
+		})
+	}
+}
+
+// A row outside the terminal's grid is an error, not an unwrapped row: a
+// joined capture would otherwise split a line there without saying so.
+func TestLibghosttyPaneWrapped(t *testing.T) {
+	b, _ := NewLibghostty()
+	s := spawnIdle(t, b, SpawnOptions{ID: "pane-wrapped", Cols: 20, Rows: 6, Argv: []string{"sh", "-c",
+		"printf '" + strings.Repeat("w", 30) + "'; exec sleep 60"}}).(*ghosttySession)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for y, want := range []bool{true, false} {
+		if got, err := s.wrapped(y); err != nil || got != want {
+			t.Errorf("wrapped(%d) = %v, %v; want %v", y, got, err, want)
+		}
+	}
+	if _, err := s.wrapped(1 << 20); err == nil {
+		t.Error("wrapped past the grid succeeded")
+	}
+}
+
 func TestLibghosttyPaneExitStatus(t *testing.T) {
 	b, _ := NewLibghostty()
 	s, err := b.Spawn(SpawnOptions{ID: "pane-exit", Argv: []string{"sh", "-c", "printf bye; exit 7"}})
