@@ -24,6 +24,10 @@ func TestManagerSandboxForwardsHostProtectedPaths(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			runner := &sandboxFakeRunner{commits: 1}
 			m := sandboxForgeManager(t, runner)
+			// The guard under test lives in the push broker, so the kick must
+			// be allowed to push: at the helper's ACMM level 1 the scanner
+			// agent is advisory and no broker is built at all.
+			m.SetACMMLevel(5)
 			m.SetSandboxConfig(config.AgentSandboxConfig{Enabled: true, Image: "agent-image", WorkspaceDir: t.TempDir(), ProtectedPaths: tc.paths})
 			if err := m.Start(context.Background(), "scanner"); err != nil {
 				t.Fatalf("Start: %v", err)
