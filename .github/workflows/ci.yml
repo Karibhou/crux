@@ -86,8 +86,8 @@ jobs:
         # Linux one (#453).
         #
         # -coverprofile writes the same runs' block-level profile next to
-        # the log (crux#587): the coverage job merges the two lanes' profiles
-        # into a union and scores per-function floors over it. The flag does
+        # the log (crux#587): the coverage job merges the Linux profiles into
+        # a union and scores per-function floors over it. The flag does
         # not change the coverage lines above — only -coverpkg would, and it
         # is deliberately not used for that reason.
         env:
@@ -182,9 +182,8 @@ jobs:
         # setup failures become fatal. -v feeds the skip-accounting gate in
         # the coverage job (#248) without changing the coverage lines.
         # -coverprofile feeds the per-function coverage gate (crux#587),
-        # like the rest lane's; the two lanes' profiles are merged into one
-        # union there, so the packages both lanes run (agent/tmux,
-        # agent/sessionbackend) count either lane's coverage.
+        # like the rest and libghostty lanes' profiles. The union counts
+        # blocks reached by any lane for packages tested in multiple lanes.
         env:
           HIVE_TEST_REQUIRE_BEHAVIOURAL: '1'
           TEST_LOG: ${{ runner.os == 'macOS' && 'test-agent-darwin.log' || 'test-agent.log' }}
@@ -292,7 +291,8 @@ jobs:
         # -cover and the tee feed the coverage job below: the tagged
         # build is the only one that compiles libghostty.go and
         # libghostty_pane.go, so without this log their statements
-        # never enter any scored denominator (crux#274). -v, like the
+        # never enter the package denominator (crux#274). The profile
+        # also feeds the per-function gate (crux#742). -v, like the
         # rest and agent lanes, puts the --- SKIP markers in the log so
         # the skip-accounting gate can read this lane too (#436): the
         # tagged run is the only one that executes the tagged backend,
@@ -302,14 +302,16 @@ jobs:
         # a partial figure for that package would drag the worst-of
         # score below its floor for no reason.
         run: |
-          PKG_CONFIG_PATH="${LGVT_PREFIX}/lib/pkgconfig" go test -race -count=1 -timeout 10m -cover -v -tags libghostty ./agent/sessionbackend/... ./agent/tmuxcompat ./cmd/crux-tmux 2>&1 | tee test-libghostty.log
+          PKG_CONFIG_PATH="${LGVT_PREFIX}/lib/pkgconfig" go test -race -count=1 -timeout 10m -cover -coverprofile=cover-libghostty.profile -v -tags libghostty ./agent/sessionbackend/... ./agent/tmuxcompat ./cmd/crux-tmux 2>&1 | tee test-libghostty.log
           exit "${PIPESTATUS[0]}"
-      - name: Upload test log for the coverage gate
+      - name: Upload test log and profile for the coverage gates
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-log-libghostty
-          path: test-libghostty.log
+          path: |
+            test-libghostty.log
+            cover-libghostty.profile
           if-no-files-found: error
           retention-days: 1
       - name: agent Manager on libghostty
@@ -426,8 +428,8 @@ jobs:
     # sessionbackend is scored conservatively across both denominators.
     # The same downloaded logs also feed the test-skip gate (#248): a skip reads
     # as ok to the floors, so skips are diffed against .github/test-skip-baseline.txt.
-    # The rest and agent lanes' cover profiles (cover-*.profile) ride in the
-    # same artifacts and feed the per-function coverage gate (crux#587): a
+    # The rest, agent and libghostty cover profiles (cover-*.profile) ride in
+    # the same artifacts and feed the per-function coverage gate (crux#587): a
     # package can sit well above its floor while one function carries
     # concentrated untested residue, which the package figure never shows.
     # The macOS legs' logs (*-darwin.log) are the only ones that compile the
@@ -472,14 +474,14 @@ jobs:
         # crux#587: the per-package floors above score one figure per
         # package, so untested error branches can hide inside the tolerated
         # residue (#526, #527, and the checkout residue #587 was filed on).
-        # This gate merges the two Linux lanes' -coverprofile artifacts into
+        # This gate merges the three Linux lanes' -coverprofile artifacts into
         # a union and scores `go tool cover -func` over it: a function below
         # its floor (75% by default) needs an entry naming its measured
         # figure and a tracking issue in
         # .github/function-coverage-baseline.txt. Linux profiles only, the
         # #453 pattern — the darwin legs' profiles are uploaded alongside so
         # a darwin run of this gate is a script change, not a workflow one.
-        run: bash .github/scripts/coverage-function-floors.sh logs/cover-rest.profile logs/cover-agent.profile
+        run: bash .github/scripts/coverage-function-floors.sh logs/cover-rest.profile logs/cover-agent.profile logs/cover-libghostty.profile
       - name: Check per-package coverage on darwin
         # Same floors, on the macOS legs' own denominator (#453).
         run: GOOS=darwin bash .github/scripts/coverage-floors.sh logs/test-rest-darwin.log logs/test-agent-darwin.log

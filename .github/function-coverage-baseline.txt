@@ -10,8 +10,8 @@
 # meet their floor. Work through the lowest scores first in small slices
 # tracked by crux#595 and keep the entries sorted by key.
 #
-# The figures are the gate's own (the Linux union of the rest and agent
-# lanes' profiles). Two classes live here:
+# The figures are the gate's own (the Linux union of the rest, agent and
+# libghostty lanes' profiles). Two classes live here:
 #   - untested error branches inside a package that passes its per-package
 #     floor (the #526/#527/#587 class) — close them with error-path tests
 #     and drop the entry
