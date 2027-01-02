@@ -3,18 +3,27 @@ package jev
 import (
 	"strings"
 	"testing"
+
+	"github.com/hivecommons/crux/internal/testutil"
 )
 
 func TestSkillRelDir(t *testing.T) {
-	for backend, want := range map[string]string{
+	decisions := map[string]string{
 		"claude": ".claude/skills/jev-decide", "codex": "skills/jev-decide",
 		"copilot": ".copilot/skills/jev-decide", "gemini": ".gemini/skills/jev-decide",
-		"goose": ".config/goose/skills/jev-decide", "aider": "", "bob": "",
-	} {
+		"goose": ".config/goose/skills/jev-decide",
+		// These backends do not receive the JEV skill.
+		"pi": "", "bob": "", "aider": "", "agy": "",
+		"opencode": "", "kilo": "", "muse": "", "omp": "",
+		"openhands": "", "omnigent": "", "cline": "", "qwen": "",
+		"crush": "", "droid": "", "codewhale": "", "kiro": "",
+		"grok": "", "hermes": "", "openclaw": "",
+	}
+	testutil.CheckCLIBackendDecisions(t, decisions, func(backend, want string) {
 		if got := SkillRelDir(backend); got != want {
 			t.Errorf("%s: %q, want %q", backend, got, want)
 		}
-	}
+	})
 	if !strings.Contains(string(SkillMarkdown()), "hive jev decide") || !strings.HasPrefix(string(SkillMarkdown()), "---\nname: jev-decide") {
 		t.Error("embedded skill must be the jev-decide SKILL.md with front matter")
 	}

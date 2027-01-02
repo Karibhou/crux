@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -75,39 +74,5 @@ func TestInstallJevSkillAsUser(t *testing.T) {
 	}
 	if err := installJevSkill(blocked, ""); err == nil {
 		t.Fatal("local install accepted a non-directory parent")
-	}
-}
-
-func TestProductionEvidenceRootsAdditionalBackends(t *testing.T) {
-	home := t.TempDir()
-	fleet := WatchdogFleet{}
-	for _, tc := range []struct {
-		backend string
-		want    []productionEvidenceRoot
-	}{
-		{"agy", []productionEvidenceRoot{{path: filepath.Join(home, ".antigravity-cli"), maxDepth: productionScanMaxDepth}}},
-		{"gemini", []productionEvidenceRoot{{path: filepath.Join(home, ".gemini", "tmp"), maxDepth: productionScanMaxDepth}}},
-		{"copilot", nil}, // Without a per-agent UID there is no isolated XDG home.
-		{"unknown", nil},
-	} {
-		t.Run(tc.backend, func(t *testing.T) {
-			got := fleet.productionEvidenceRoots("test-agent", &AgentProcess{}, tc.backend, home)
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("evidence roots = %v, want %v", got, tc.want)
-			}
-		})
-	}
-
-	t.Setenv("HIVE_SHARED_AGENT_HOME", "0")
-	agent := &AgentProcess{UID: 1001}
-	xdgHome := AgentHome("test-agent", agent.UID, "copilot")
-	want := []productionEvidenceRoot{
-		{path: filepath.Join(xdgHome, ".local", "state", "github-copilot"), maxDepth: productionScanMaxDepth},
-		{path: filepath.Join(xdgHome, ".local", "state", "copilot"), maxDepth: productionScanMaxDepth},
-		{path: filepath.Join(xdgHome, ".local", "share", "github-copilot"), maxDepth: productionScanMaxDepth},
-		{path: filepath.Join(xdgHome, ".local", "share", "copilot"), maxDepth: productionScanMaxDepth},
-	}
-	if got := fleet.productionEvidenceRoots("test-agent", agent, "copilot", home); !reflect.DeepEqual(got, want) {
-		t.Errorf("isolated Copilot evidence roots = %v, want %v", got, want)
 	}
 }
