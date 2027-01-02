@@ -185,6 +185,12 @@ hand port carries it. If nothing in the v6 commit applies here (for example
 it only edits a test this repository dropped), or its change is already here
 without the line, the closing commit still carries the line and says why.
 
+Record a test of Hive's deployment assets in the same way when those assets
+live outside `src/crux`. For example, hivecommons/hive#29550 added
+`kubejob/quorum_validate_runbook_test.go`, which reads Hive's Quorum
+validation script, stub model and operator guide. Run that test in Hive,
+where all three files are present.
+
 The drift report (`v6-drift.yml`, daily) is the other half of the
 arrangement's soundness (crux#459): it compares this repository with v6's
 in-tree `src/crux` at the content level, through the same path and module
