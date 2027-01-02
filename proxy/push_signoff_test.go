@@ -493,6 +493,15 @@ func TestPushSignoffRefusalInflationPastDeclaredSize(t *testing.T) {
 // (#29220).
 func TestPushSignoffRefusalPackInflationBudget(t *testing.T) {
 	t.Setenv("HIVE_GIT_BOT_EMAIL_DOMAIN", "")
+	// Shrink the budget so crossing it takes a few MiB of inflation, not the
+	// production 2 GiB (#773), which is pinned here because the rest of the
+	// test no longer depends on it.
+	production := maxPushInflation
+	if production != 2<<30 {
+		t.Fatalf("production inflation budget = %d, want 2 GiB", production)
+	}
+	defer func() { maxPushInflation = production }()
+	maxPushInflation = 8 << 20
 	// One honest 1 MiB tree, repeated until the repeats alone pass the budget.
 	tree := packObjBytes(2, nil, make([]byte, 1<<20))
 	objs := make([][]byte, int(maxPushInflation)/(1<<20)+2)
@@ -503,6 +512,11 @@ func TestPushSignoffRefusalPackInflationBudget(t *testing.T) {
 	reason, refused, _ := pushSignoffRefusal(pushReq(body), "scanner", nil)
 	if !refused || !strings.Contains(reason, "inflates past") {
 		t.Fatalf("pack over the inflation budget: refused=%v reason=%q, want refused", refused, reason)
+	}
+	// The same trees filling the budget exactly are still let through.
+	body = append(pktCmd(" report-status"), wrapPack(objs[:len(objs)-2]...)...)
+	if reason, refused, _ := pushSignoffRefusal(pushReq(body), "scanner", nil); refused {
+		t.Fatalf("pack at the inflation budget must not be refused: %s", reason)
 	}
 }
 

@@ -78,13 +78,16 @@ const (
 	// skipped deltas only stream their bytes, and an oversized claim is what
 	// amplifies that streaming work (#29220).
 	maxPushObject = 256 << 20
-	// maxPushInflation caps the total bytes the parser inflates across the
-	// whole pack. zlib's ~1032:1 compression ratio would let a 64 MiB body
-	// hide tens of GiB of hashing and discard work across many objects, so
-	// per-object caps alone cannot bound the CPU cost (#29220). Real pushes
-	// inflate a few times their body at most, far under this budget.
-	maxPushInflation = 2 << 30
 )
+
+// maxPushInflation caps the total bytes the parser inflates across the
+// whole pack. zlib's ~1032:1 compression ratio would let a 64 MiB body
+// hide tens of GiB of hashing and discard work across many objects, so
+// per-object caps alone cannot bound the CPU cost (#29220). Real pushes
+// inflate a few times their body at most, far under this budget. It is a
+// variable only so a test can cross the budget without inflating 2 GiB
+// (#773); nothing else assigns it.
+var maxPushInflation int64 = 2 << 30
 
 type packObj struct {
 	typ  int    // resolved object type, 0 when unknown
