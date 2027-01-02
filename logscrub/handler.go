@@ -25,6 +25,9 @@ const (
 	basicAuthPattern = `(?i)\bauthorization["']?\s*[:=]\s*["']?basic\s+[A-Za-z0-9+/_-]{4,}={0,2}`
 )
 
+// GoogleAPIKeyPattern matches the Google API key shape used by host scanners.
+const GoogleAPIKeyPattern = `\bAIza[0-9A-Za-z_-]{35}\b` // #nosec G101 -- credential-detection regex, not a credential
+
 // TokenPattern matches GitHub token forms (ghs_/ghp_/gho_/ghu_/ghr_/github_pat_)
 // and JWT-shaped triples. It is exported so other packages (e.g. pkg/ioscan) can
 // reuse the same secret-detection regex instead of duplicating it; keep this
@@ -48,6 +51,7 @@ type secretPattern struct {
 var secretPatterns = []secretPattern{
 	{category: "hive-canary", regexp: regexp.MustCompile(`HIVE-CANARY-[A-Fa-f0-9]{48}`)},
 	{category: "github-token", regexp: regexp.MustCompile(githubTokenPattern)},
+	{category: "google-api-key", regexp: regexp.MustCompile(GoogleAPIKeyPattern)},
 	{category: "hive-mcp-lease", regexp: leaseTokenRedactor},
 	{category: "jwt", regexp: regexp.MustCompile(jwtPattern)},
 	{category: "api-key", regexp: regexp.MustCompile(apiKeyPattern), heuristic: true},
@@ -175,10 +179,10 @@ func scrubString(s string, counts map[string]int, opts []Option) string {
 }
 
 // FindSecret reports the category of the first exact-shape credential in s:
-// the hive canary marker, GitHub tokens, JWTs, AWS access keys, Slack and
-// Discord webhook URLs, Slack tokens and private-key blocks — every
-// secretPatterns entry that is not heuristic, in table order, honouring each
-// pattern's skip. It is the gate for text that is about to leave the estate
+// the hive canary marker, GitHub tokens, Google API keys, JWTs, AWS access
+// keys, Slack and Discord webhook URLs, Slack tokens and private-key blocks.
+// It checks the non-heuristic secretPatterns entries in table order,
+// honouring each pattern's skip. It is the gate for text that is about to leave the estate
 // (pushbroker's outgoing diff); ScrubString remains the broader masker for
 // logs. The value is never returned, only its category.
 func FindSecret(s string) (category string, found bool) {

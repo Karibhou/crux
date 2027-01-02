@@ -12,6 +12,7 @@ var (
 	fakeSlackBotToken   = "xox" + "b-123456789012-abcdefghijklmnop"
 	fakeSlackAppToken   = "xa" + "pp-123456789012-abcdefghijklmnop"
 	fakeSlackUserToken  = "xox" + "p-123456789012-abcdefghijklmnop"
+	fakeGoogleAPIKey    = "AIza" + strings.Repeat("A", 35) // AIza + exactly 35 chars
 )
 
 func TestScrubStringCredentialPatterns(t *testing.T) {
@@ -132,6 +133,29 @@ func TestScrubStringSlackTokenWithoutDigitIsProse(t *testing.T) {
 		if got := ScrubString(in); got != in {
 			t.Fatalf("ScrubString(%q) = %q, want unchanged", in, got)
 		}
+	}
+}
+
+func TestScrubStringGoogleAPIKeyShape(t *testing.T) {
+	if got, want := ScrubString("gkey "+fakeGoogleAPIKey), "gkey "+redacted; got != want {
+		t.Fatalf("ScrubString = %q, want %q", got, want)
+	}
+	if got, want := ScrubString("gkey "+fakeGoogleAPIKey, WithMarkers()), "gkey <redacted:google-api-key>"; got != want {
+		t.Fatalf("ScrubString marked = %q, want %q", got, want)
+	}
+	for _, in := range []string{
+		"AIza in prose",
+		"AIza" + strings.Repeat("A", 20),
+		"AIza" + strings.Repeat("A", 40),
+	} {
+		t.Run(in, func(t *testing.T) {
+			if got := ScrubString(in); got != in {
+				t.Fatalf("ScrubString(%q) = %q, want unchanged", in, got)
+			}
+			if got := ScrubString(in, WithMarkers()); got != in {
+				t.Fatalf("ScrubString marked(%q) = %q, want unchanged", in, got)
+			}
+		})
 	}
 }
 
