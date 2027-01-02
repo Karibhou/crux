@@ -4,13 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/hivecommons/crux"
 	"io"
 	"log/slog"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/hivecommons/crux"
+	"github.com/hivecommons/crux/internal/testutil"
 )
 
 // fakeClock is a manually advanced clock shared by every reconciler test, so
@@ -1657,15 +1659,25 @@ func TestConditionsReturnsACopy(t *testing.T) {
 }
 
 func TestDefaultBackendProvider(t *testing.T) {
-	cases := map[string]string{
+	decisions := map[string]string{
 		"claude": "anthropic", "codex": "openai", "agy": "google",
-		"deepseek": "deepseek", "bob": "", "litellm": "",
+		// These CLIs have no default provider for usage-based auth probing.
+		"copilot": "", "goose": "", "pi": "", "bob": "",
+		"aider": "", "gemini": "", "opencode": "", "kilo": "",
+		"muse": "", "omp": "", "openhands": "", "omnigent": "",
+		"cline": "", "qwen": "", "crush": "", "droid": "",
+		"codewhale": "", "kiro": "", "grok": "", "hermes": "",
+		"openclaw": "",
 	}
-	for backend, want := range cases {
+	check := func(backend, want string) {
 		if got := DefaultBackendProvider(backend); got != want {
 			t.Errorf("DefaultBackendProvider(%q) = %q, want %q", backend, got, want)
 		}
 	}
+	testutil.CheckCLIBackendDecisions(t, decisions, check)
+	// Preserve the mapping for DeepSeek, which is outside the CLI list.
+	check("deepseek", "deepseek")
+	check("litellm", "")
 }
 
 // waitBudget bounds how long the helpers below poll real wall-clock time for
