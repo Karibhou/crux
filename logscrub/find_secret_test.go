@@ -13,6 +13,7 @@ func TestFindSecretReportsExactShapeCategories(t *testing.T) {
 	}{
 		{"hive-canary", "marker HIVE-CANARY-" + strings.Repeat("0a", 24), "hive-canary"},
 		{"github-token", "token gh" + "p_abcdefghijklmnopqrstuvwxyz", "github-token"},
+		{"google-api-key", "key " + fakeGoogleAPIKey, "google-api-key"},
 		{"jwt", "jwt eyJaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccc", "jwt"},
 		{"aws-access-key", "key AKIA" + "IOSFODNN7EXAMPLE", "aws-access-key"},
 		{"slack-webhook-url", "hook " + fakeSlackWebhookURL, "slack-webhook-url"},
@@ -40,6 +41,8 @@ func TestFindSecretSkipsHeuristicShapesAndPlaceholders(t *testing.T) {
 		{"bearer is heuristic", "Authorization: Bearer fixturetoken1234567890"},
 		{"basic-auth is heuristic", `authorization: Basic dXNlcjpwYXNz`},
 		{"slack token without a digit is skipped", "token xox" + "b-abcdefghijklmnop"},
+		{"google prefix in prose", "the AIza prefix alone"},
+		{"google key body too short", "key AIza" + strings.Repeat("A", 20)},
 		{"canary too short", "HIVE-CANARY-" + strings.Repeat("0a", 10)},
 	}
 	for _, tc := range cases {
