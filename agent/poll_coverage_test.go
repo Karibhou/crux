@@ -98,3 +98,58 @@ func TestPollTmuxOutputForAgent_SignalsRefusal(t *testing.T) {
 		t.Log("kick refusal not detected (timing-sensitive)")
 	}
 }
+
+// TestPollTmuxOutputForAgent_RearmsTokenRestartCap pins the poller's per-boot
+// re-arm WIRING end to end (#17483/#6578): a recovered pane — a CLI marker on
+// screen, no login prompt, the agent well past its boot grace — must re-arm
+// the token-restart cap through rearmTokenRestartCap, not inline.
+//
+// The rearm decision itself (shouldResetTokenRestartCap, rearmTokenRestartCap)
+// is table-tested in token_restart_boot_pane_test.go, and
+// TestPollerUsesTokenRestartCapResetGate pins the call site by reading the
+// source. What neither does is EXECUTE the branch: until now its coverage rode
+// on whichever tmux-gated poller test happened to paint a ready marker into a
+// polled pane on that run, so the function-coverage gate (crux#587) flapped
+// between 57.4% and 58.0% run to run — the baselined 58.0% (crux#595) failed
+// its own minimum whenever the tick raced the marker. This test makes the
+// branch deterministic: the pane is seeded before the poller starts, so the
+// first 3s tick cannot miss it.
+func TestPollTmuxOutputForAgent_RearmsTokenRestartCap(t *testing.T) {
+	if !tmuxAvailable() {
+		t.Skip("tmux not available")
+	}
+	t.Setenv("HIVE_WORK_DIR", t.TempDir())
+	session := "hive-covrearm"
+	newRawTmuxSession(t, session)
+	m := NewManager(map[string]config.AgentConfig{"covrearm": {Backend: "copilot"}}, discardLogger(), ProjectContext{})
+	m.mu.RLock()
+	agent := m.agents["covrearm"]
+	m.mu.RUnlock()
+	agent.tmuxSession = session
+	// The cap fully engaged: attempts at the max and the give-up latch set,
+	// with an empty 24h ledger so the re-arm is allowed to clear the latch
+	// (a full ledger deliberately keeps it, #12466).
+	agent.tokenRestartAttempts = tokenRestartMaxAttempts
+	agent.tokenRestartGaveUp = true
+	// StartedAt well past cliBootGraceSeconds (60s), the second condition
+	// shouldResetTokenRestartCap demands alongside the CLI marker.
+	old := time.Now().Add(-10 * time.Minute)
+	agent.StartedAt = &old
+	// A recovered pane: the "❯" prompt is a CLIPaneMarkers entry (so
+	// paneHasCLIMarker holds) and a cliReadyIndicators entry (so the
+	// copilot-hang detector stays suppressed), and no login chrome — the
+	// readyPane shape token_restart_boot_pane_test.go pins the detectors on.
+	paneInject(t, session, "❯ ")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	m.pollTmuxOutputForAgent(agent, ctx)
+	defer cleanupAgent(t, m, "covrearm")
+
+	if agent.tokenRestartAttempts != 0 {
+		t.Fatalf("poller did not re-arm the token-restart cap for a recovered pane: attempts = %d, want 0 (#17483)", agent.tokenRestartAttempts)
+	}
+	if agent.tokenRestartGaveUp {
+		t.Fatal("poller re-arm left the give-up latch set with an empty rolling window; a later nudge would be refused (#6578)")
+	}
+}
