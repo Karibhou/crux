@@ -1,0 +1,10 @@
+fields +2
+methods +2
+Mechanical port of hivecommons/hive@68a9cfc4623f (#29633), which reports agents
+that run without their own memory and CPU limit. The cgroup work already lives in
+the agentlimits package; what grows here is the record of its last result per
+agent: resourceLimitsFailed and its mutex, written by noteResourceLimitsResult
+from the existing Manager method applyResourceLimits. ResourceLimitsAlert is the
+method the hive calls for its dashboard alert, and it reads m.agents under m.mu
+to leave out agents that no longer exist. Moving this to a subpackage only in
+crux would make the port differ from the v6 source it mirrors.

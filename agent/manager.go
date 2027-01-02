@@ -894,6 +894,8 @@ type Manager struct {
 	resourceLimits       *agentlimits.Controller
 	resourceLimitsWarn   sync.Once
 	resourceLimitsAgents atomic.Int64
+	resourceLimitsMu     sync.Mutex
+	resourceLimitsFailed map[string]string // agent name -> why Confine failed
 	sandboxConfig        config.AgentSandboxConfig
 	sandboxLauncher      sandbox.Launcher
 	// sandboxActive counts sandbox kicks whose workspace currently exists.
