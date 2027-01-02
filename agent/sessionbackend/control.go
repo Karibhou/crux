@@ -139,10 +139,22 @@ func ServeControl(s Session, kind Kind, runDir string, opts ...ControlOption) (*
 }
 
 // privateDir makes sure dir exists, is a real directory and belongs to this
-// user: anyone who can write to it could replace a session's socket.
+// user: anyone who can write to it could replace a session's socket. Every
+// ancestor is checked too, not just the leaf (crux#724): a directory this
+// user owns can still sit inside one someone else controls — planted as a
+// symlink, or left writable to others — and from there the socket can be
+// swapped for a fake server pluk clients would connect to. An ancestor is
+// trusted when root or this user owns it and others cannot rearrange its
+// entries: not writable to anyone else, or writable only under the sticky
+// bit that pins entries to their owners (/tmp). A symlink ancestor is held
+// to the same rule twice over (crux#725): its own owner is who can retarget
+// it, and every hop of the chain it resolves to is walked too.
 func privateDir(dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
 	}
 	info, err := os.Lstat(dir)
 	if err != nil {
@@ -152,7 +164,78 @@ func privateDir(dir string) error {
 	if !info.IsDir() || !ok || int(st.Uid) != os.Geteuid() {
 		return fmt.Errorf("%s is not a directory owned by this user", dir)
 	}
+	if err := trustedAncestors(filepath.Dir(dir)); err != nil {
+		return err
+	}
 	return os.Chmod(dir, 0o700) // #nosec G302 -- 0700 on a directory (the session socket dir); G302 is a file-mode rule and this is the tightest dir mode
+}
+
+// trustedAncestors checks every directory from dir up to the root, and every
+// chain a symlink on that walk resolves to (crux#725). Each level is
+// lstat'd, not statted: a Stat follows exactly one symlink hop, so a run dir
+// symlinked out of a sticky /tmp into a directory someone else rearranges
+// passed the lexical walk — the hop landed on a leaf this user owns, and the
+// ancestors of the resolved target were never examined. A symlink level is
+// now trusted when this user or root owns the link itself — only they can
+// retarget it — and the path it leads to passes this same walk, resolved one
+// hop at a time: the link is read with a single Readlink and the hop's
+// target is walked like any other path, nested links included, so a
+// legitimate symlink (macOS /tmp) keeps working while one into territory
+// this user does not control fails on the target's own ancestors.
+func trustedAncestors(dir string) error {
+	return walkTrusted(dir, maxSymlinkHops)
+}
+
+// maxSymlinkHops bounds how many links one walk may resolve — the kernel's
+// own limit — so a symlink loop fails instead of recursing forever.
+const maxSymlinkHops = 40
+
+// walkTrusted is trustedAncestors with a remaining-symlink budget. Resolving
+// a link hop by hop, rather than handing the level to EvalSymlinks, is the
+// point (crux#725 review): EvalSymlinks collapses nested links and returns
+// only the final target, so a chain routed through an intermediate hop — a
+// run dir link pointing at a second link that sits in a world-writable
+// directory without the sticky bit — passed the walk, since the directory
+// holding the hop, which anyone can rearrange to retarget where the run dir
+// resolves, was never examined. One Readlink at a time, every component and
+// ancestor of each hop goes through the same checks as the lexical path.
+func walkTrusted(dir string, hops int) error {
+	for d := dir; ; d = filepath.Dir(d) {
+		info, err := os.Lstat(d)
+		if err != nil {
+			return err
+		}
+		st, _ := info.Sys().(*syscall.Stat_t)
+		if st == nil || (int(st.Uid) != 0 && int(st.Uid) != os.Geteuid()) {
+			return fmt.Errorf("%s is not owned by this user or root", d)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			if hops <= 0 {
+				return fmt.Errorf("%s: too many levels of symbolic links", d)
+			}
+			target, err := os.Readlink(d)
+			if err != nil {
+				return err
+			}
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(filepath.Dir(d), target)
+			}
+			// Where the link leads is part of the path the kernel walks
+			// when the socket is created, so the hop is held to the same
+			// rule — its own components and ancestors, and any further
+			// links it chains through.
+			if err := walkTrusted(target, hops-1); err != nil {
+				return err
+			}
+		} else if !info.IsDir() {
+			return fmt.Errorf("%s is not a directory", d)
+		} else if info.Mode().Perm()&0o022 != 0 && info.Mode()&os.ModeSticky == 0 {
+			return fmt.Errorf("%s is writable by others without the sticky bit", d)
+		}
+		if filepath.Dir(d) == d {
+			return nil
+		}
+	}
 }
 
 // Close stops serving and removes the socket. The session keeps running.
