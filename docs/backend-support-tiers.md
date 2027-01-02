@@ -70,10 +70,17 @@ A PR adding backend `<name>`:
    one, and `TestRepeatFailureCoverageRowsAreHonest` fails a row that claims
    coverage without committed real-run evidence. A new backend starts
    *not covered*, with a reason and a follow-up issue.
-4. **Docs.** Updates the README's backend bullet and this page, regenerating
+4. **Backend dispatch decisions.** Records one decision in each test table
+   for watchdog production evidence roots (`productionEvidenceRoots`),
+   JEV skill seeding (`SkillRelDir`), watchdog usage-based auth routing
+   (`DefaultBackendProvider`), dashboard shared auth (`BackendAuthAvailable`),
+   and agent credential-file proof (`credentialFileProves`). Record the
+   default explicitly when it applies. The tests reject missing and stale
+   decisions, so remove these entries when removing a backend.
+5. **Docs.** Updates the README's backend bullet and this page, regenerating
    the repeated-failure table below from the code table
    (`RepeatFailureCoverageMarkdownRows` renders it).
-5. **Coverage is earned, not declared.** A backend moves to "Covered" only
+6. **Coverage is earned, not declared.** A backend moves to "Covered" only
    when a committed, re-runnable harness made its real CLI produce a correct
    command record, with the CLI's own `--version` output in the evidence.
    Hand-written test data does not count.
